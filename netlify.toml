@@ -1,0 +1,9 @@
+# Static site: picture book at /, Godot web game at /play/. No build step.
+[build]
+  publish = "."
+
+[[headers]]
+  for = "/*.wasm"
+  [headers.values]
+    Content-Type = "application/wasm"
+    Cache-Control = "public, max-age=86400"

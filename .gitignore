@@ -1,0 +1,7 @@
+# private reference photos stay local
+refs/
+.claude/
+godot/.godot/
+godot/frames/
+*.log
+__pycache__/
