@@ -292,7 +292,7 @@ func build_ui() -> void:
 	caption.add_theme_color_override("font_color", Color("3b2a22")); v.add_child(caption)
 	var pill := PanelContainer.new(); var psb := paper_box(); psb.set_corner_radius_all(22); psb.content_margin_top = 8; psb.content_margin_bottom = 8
 	pill.add_theme_stylebox_override("panel", psb); pill.set_anchors_preset(Control.PRESET_CENTER_BOTTOM); pill.grow_horizontal = Control.GROW_DIRECTION_BOTH; pill.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	pill.position.y -= 24; root.add_child(pill)
+	pill.position.y -= 110 if touch else 24; root.add_child(pill)   # phones: clear of the hosting badge pinned bottom-right
 	hint = Label.new(); hint.add_theme_font_size_override("font_size", 17); hint.add_theme_color_override("font_color", Color("3b2a22")); pill.add_child(hint)
 	hint.text = "Noodle 溜出门了……"
 	hint_pill = pill
@@ -351,7 +351,7 @@ func layout_ui() -> void:
 	end_panel.custom_minimum_size = Vector2(ew, 0)
 	end_panel.position = Vector2((sz.x - ew - 44) * 0.5, sz.y * 0.5 - 330) if narrow else Vector2(sz.x * 0.5 + 230, sz.y * 0.5 - 300)
 	if touch:
-		stick.home = Vector2(130, sz.y - 190)
+		stick.home = Vector2(110, sz.y - 190)
 		phone_btn.position = Vector2(sz.x - 156, sz.y - 248)
 		stick.queue_redraw()
 
