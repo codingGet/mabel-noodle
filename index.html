@@ -5,13 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mabel 和 Noodle</title>
 <link rel="icon" href="data:,">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preload" href="./fonts/zcool-kuaile-book.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="./lib/three/three.core.js">
+<link rel="modulepreload" href="./lib/three/three.module.js">
 <style>
+  /* everything is self-hosted: no Google Fonts or CDN, which are slow or blocked on many phone networks */
+  @font-face { font-family: 'ZCOOL KuaiLe'; src: url('./fonts/zcool-kuaile-book.woff2') format('woff2'); font-display: swap; }
   :root { --paper: #fbf3e3; --edge: #5a3d2c; --ink: #3b2a22; --pink: #e8677e; --soft: #f2a9b4; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe0c8; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-  #book { position: fixed; inset: 0; z-index: 10; pointer-events: none; font-family: 'Noto Serif SC', Georgia, serif; color: var(--ink); }
+  #book { position: fixed; inset: 0; z-index: 10; pointer-events: none; font-family: 'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', 'STSong', 'SimSun', Georgia, serif; color: var(--ink); }
   #caption { position: absolute; left: 28px; top: 24px; max-width: min(460px, calc(100vw - 56px)); padding: 18px 22px 16px;
     background: var(--paper); border-radius: 6px; box-shadow: 0 0 0 1.5px var(--edge), 3px 5px 0 -1px rgba(90,61,44,.18), 6px 12px 22px rgba(120,70,50,.18);
     transform-origin: 50% 0; transform: perspective(900px) rotateX(-92deg); }
@@ -41,11 +44,18 @@
     #play { top: auto; bottom: 132px; right: 50%; transform: translateX(50%); white-space: nowrap; font-size: 16px; padding: 11px 16px; }
     #play:active { transform: translateX(50%) translateY(3px); } }
   @media (max-width: 640px) { #caption { left: 16px; top: 16px; padding: 14px 16px; } #caption h1 { font-size: 22px; } #caption h1.big { font-size: 30px; } #caption p { font-size: 14px; } }
+  #loading { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #dfe0c8;
+    font: 400 20px/1.4 'ZCOOL KuaiLe', sans-serif; color: #3b2a22; transition: opacity .5s; }
+  #loading .bar { width: 180px; height: 10px; border-radius: 6px; background: #fbf3e3; box-shadow: 0 0 0 1.5px #5a3d2c; overflow: hidden; }
+  #loading .bar i { display: block; height: 100%; width: 8%; background: #e8677e; transition: width .3s; }
+  #loading.done { opacity: 0; pointer-events: none; }
   @media (prefers-reduced-motion: reduce) { #caption.in { animation: none; transform: none; } }
 </style>
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "./" } }</script>
+<script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "papercraft/": "./" } }</script>
 </head>
 <body>
+<div id="loading"><div>正在翻开绘本…</div><div class="bar"><i id="loadbar"></i></div><div id="loadmsg" style="font-size:14px;color:#8a6a58"></div></div>
+<script>addEventListener("error",function(e){var m=document.getElementById("loadmsg");if(m)m.textContent="加载出错了，请刷新重试";});</script>
 <div id="book">
   <div id="caption"></div>
   <a id="play" href="./play/">▶ 玩游戏：Noodle 离家出走</a>

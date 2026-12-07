@@ -21,6 +21,7 @@
 // LIFE     butterflies at the flower beds, blossom petals, a bird flock, cloud shadows, floating hearts on the last page.
 // TYPES    characters and props: printed cards / layered cards; trees: slotted crosses; cottage: box fold.
 // SOUND    harness paper flaps only.
+import * as THREE from 'three';
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { layeredCard, boxFold, imageCard } from 'papercraft/lib/paperkit-3d.js';
 import { createLife } from 'papercraft/lib/paper-life.js';
@@ -52,12 +53,22 @@ let RES = 1;
 const ART = ['mabel_stand', 'mabel_worried', 'mabel_cheer', 'mabel_phone', 'mabel_hug', 'noodle_sit_tag', 'noodle_walk_tag', 'noodle_walk', 'noodle_sit',
   'tag', 'parcel', 'phone', 'pin', 'heart', 'sign', 'mailbox', 'bench', 'lamp', 'tree_bloom', 'tree_green', 'bush_pink', 'bush_yellow', 'tulips_pink', 'tulips_yellow', 'fence', 'pot', 'stone'];
 const IMG = {};
-await Promise.all(ART.map(async (n) => { const im = new Image(); im.src = `cutouts/${n}.png`; await im.decode(); IMG[n] = im; }));
+const loadBar = document.getElementById('loadbar'); let loaded = 0;
+const setLoad = (k) => { if (loadBar) loadBar.style.width = `${Math.round(8 + k * 92)}%`; };
+await Promise.all(ART.map(async (n) => { const im = new Image(); im.src = `cutouts/${n}.webp`; await im.decode(); IMG[n] = im; setLoad(0.7 * ++loaded / ART.length); }));
+const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
+const CARD_CACHE = new Map();
 const popup = (pts, paint, o = {}) => {
   let h;
   if (typeof pts === 'string') {
-    const { cross = false, flipX = false, maxPx = 640, yaw = null, ...r } = o;
-    const card = imageCard(IMG[pts], { height: paint, paper: H.paper, cross, flipX, maxPx, back: cross ? 'mirror' : 'kraft' });
+    const { cross = false, flipX = false, maxPx = PHONE ? 400 : 640, yaw = null, ...r } = o;
+    // one print per cutout, shared by every copy (clone keeps the geometry, textures and materials): hundreds of bushes
+    // and tulips used to print their own canvases and textures, seconds of build and far too much GPU memory for a phone
+    // (printed once at the first height asked for; each copy is that card scaled to its own height)
+    const key = `${pts}|${cross}|${flipX}|${maxPx}`;
+    if (!CARD_CACHE.has(key)) CARD_CACHE.set(key, { h: paint, card: imageCard(IMG[pts], { height: paint, paper: H.paper, cross, flipX, maxPx, back: cross ? 'mirror' : 'kraft' }) });
+    const hit = CARD_CACHE.get(key), card = new THREE.Group(), copy = hit.card.clone();
+    copy.scale.multiplyScalar(paint / hit.h); card.add(copy);
     h = H.popup(null, null, { node: card, height: paint * (r.scale ?? 1), yaw: yaw ?? (cross ? (rnd() - 0.5) * 0.4 : 0), ...r });
   } else h = H.popup(pts, paint, { res: RES, ...o });
   PAGES[cur].list.push(h); return h;
@@ -536,3 +547,6 @@ addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === ' '
 window.book = { go, get page() { return shown; } };
 onPage(0);
 H.start();
+setLoad(1);   // the first frame is drawn: lift the loading sheet
+const lift = () => { const l = document.getElementById('loading'); if (l && !l.classList.contains('done')) { l.classList.add('done'); setTimeout(() => l.remove(), 600); } };
+requestAnimationFrame(() => requestAnimationFrame(lift)); setTimeout(lift, 1500);   // the timer covers a tab opened in the background
