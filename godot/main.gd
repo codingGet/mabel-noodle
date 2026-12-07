@@ -22,6 +22,29 @@ class Card extends RefCounted:
 	var popup := true
 	var solid := 0.0
 
+## On-screen thumbstick for touch screens: a paper disc with a knob. It floats to wherever the thumb lands.
+class Stick extends Control:
+	var home := Vector2.ZERO      # where it rests when untouched
+	var centre := Vector2.ZERO
+	var knob := Vector2.ZERO      # -1..1
+	var finger := -1
+	const R := 70.0
+	func _draw() -> void:
+		var c := centre if finger >= 0 else home
+		var a := 1.0 if finger >= 0 else 0.7
+		draw_circle(c + Vector2(3, 5), R, Color(0.47, 0.27, 0.2, 0.18 * a))
+		draw_circle(c, R, Color(0.984, 0.953, 0.89, 0.82 * a))
+		draw_arc(c, R, 0, TAU, 48, Color("5a3d2c", a), 2.5, true)
+		var k := c + knob * R * 0.62
+		draw_circle(k + Vector2(2, 4), 30, Color(0.47, 0.27, 0.2, 0.25 * a))
+		draw_circle(k, 30, Color("e8677e", a))
+		draw_arc(k, 30, 0, TAU, 32, Color("5a3d2c", a), 2.5, true)
+
+var touch := DisplayServer.is_touchscreen_available() or "--touch" in OS.get_cmdline_user_args()
+var stick: Stick
+var phone_btn: Button
+var ui_root: Control
+var cap_panel: PanelContainer
 var rng := RandomNumberGenerator.new()
 var tex := {}
 var cards: Array[Card] = []
@@ -127,6 +150,7 @@ func _ready() -> void:
 	arrow.material_override = paper_mat(null, Color("e8677e")); arrow.visible = false; world.add_child(arrow)
 	build_life()
 	build_ui()
+	get_viewport().size_changed.connect(fit_screen); fit_screen()
 	set_caption("糟糕，Noodle 离家出走了！", "Mabel 刚开门取快递，布偶猫 Noodle 就“嗖”地溜了出去……")
 	cam_target = noodle.pivot.position
 
@@ -261,7 +285,7 @@ func build_ui() -> void:
 	theme.default_font = f; theme.default_font_size = 20
 	var root := Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.theme = theme; ui.add_child(root)
 	var cap := PanelContainer.new(); cap.add_theme_stylebox_override("panel", paper_box()); cap.position = Vector2(28, 24); cap.custom_minimum_size = Vector2(500, 0)
-	root.add_child(cap)
+	root.add_child(cap); cap_panel = cap
 	var v := VBoxContainer.new(); cap.add_child(v)
 	title = Label.new(); title.add_theme_font_size_override("font_size", 30); title.add_theme_color_override("font_color", Color("e8677e")); v.add_child(title)
 	caption = Label.new(); caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; caption.custom_minimum_size = Vector2(456, 0)
@@ -288,6 +312,66 @@ func build_ui() -> void:
 		bs.set_corner_radius_all(18); bs.content_margin_top = 8; bs.content_margin_bottom = 8
 		again.add_theme_stylebox_override(st, bs)
 	again.add_theme_color_override("font_color", Color("fbf3e3")); again.add_theme_color_override("font_hover_color", Color("fff8ee")); again.add_theme_font_size_override("font_size", 20); again.pressed.connect(func(): get_tree().reload_current_scene()); ev.add_child(again)
+	ui_root = root
+	if touch:
+		stick = Stick.new(); stick.set_anchors_preset(Control.PRESET_FULL_RECT); stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stick.visible = false; root.add_child(stick)
+		phone_btn = Button.new(); phone_btn.text = "手机"; phone_btn.custom_minimum_size = Vector2(116, 116); phone_btn.size = Vector2(116, 116)
+		for st in ["normal", "hover", "pressed", "focus"]:
+			var bs := StyleBoxFlat.new(); bs.bg_color = Color("c9536a") if st == "pressed" else Color("e8677e")
+			bs.set_corner_radius_all(58); bs.border_color = Color("5a3d2c"); bs.set_border_width_all(3)
+			bs.shadow_color = Color(0.47, 0.27, 0.2, 0.3); bs.shadow_size = 6; bs.shadow_offset = Vector2(2, 5)
+			phone_btn.add_theme_stylebox_override(st, bs)
+		phone_btn.add_theme_color_override("font_color", Color("fbf3e3")); phone_btn.add_theme_color_override("font_pressed_color", Color("fbf3e3"))
+		phone_btn.add_theme_color_override("font_hover_color", Color("fbf3e3")); phone_btn.add_theme_color_override("font_focus_color", Color("fbf3e3"))
+		phone_btn.add_theme_font_size_override("font_size", 28); phone_btn.focus_mode = Control.FOCUS_NONE
+		phone_btn.visible = false; phone_btn.pressed.connect(_on_phone_btn)
+		root.add_child(phone_btn)
+	root.resized.connect(layout_ui)
+
+## Phones: a smaller design size so text stays readable, and a portrait layout when the phone is held upright.
+func fit_screen() -> void:
+	var win := get_window()
+	var s := Vector2(win.size)
+	var portrait := s.y > s.x
+	if touch:
+		win.content_scale_size = Vector2i(620, 900) if portrait else Vector2i(1100, 620)
+	else:
+		win.content_scale_size = Vector2i(620, 900) if portrait else Vector2i(1600, 900)
+	# keep the lane wide enough in an upright frame: lock the horizontal angle instead of the vertical one
+	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
+	cam.fov = 36.0 if portrait else 30.0
+
+func layout_ui() -> void:
+	var sz := ui_root.size
+	var narrow := sz.x < 900
+	cap_panel.position = Vector2(20, 116) if narrow else Vector2(28, 24)   # below the web page's "back to the book" link
+	phone.position = Vector2(sz.x - 340, sz.y * 0.5 - 300) if narrow else Vector2(sz.x - 360, sz.y * 0.5 - 280)
+	var ew := minf(540.0, sz.x - 80.0)
+	end_panel.custom_minimum_size = Vector2(ew, 0)
+	end_panel.position = Vector2((sz.x - ew - 44) * 0.5, sz.y * 0.5 - 330) if narrow else Vector2(sz.x * 0.5 + 230, sz.y * 0.5 - 300)
+	if touch:
+		stick.home = Vector2(130, sz.y - 190)
+		phone_btn.position = Vector2(sz.x - 156, sz.y - 248)
+		stick.queue_redraw()
+
+func _on_phone_btn() -> void:
+	if state == SEARCH or state == RUNNING: toggle_phone()
+
+func ctl(keys: String, touch_text: String) -> String:
+	return touch_text if touch else keys
+
+func _input(e: InputEvent) -> void:
+	if not touch or stick == null: return
+	var playing := state == SEARCH or state == RUNNING
+	if e is InputEventScreenTouch:
+		if e.pressed and stick.finger < 0 and playing and e.position.x < ui_root.size.x * 0.6 and e.position.y > ui_root.size.y * 0.35:
+			stick.finger = e.index; stick.centre = e.position; stick.knob = Vector2.ZERO; stick.queue_redraw()
+		elif not e.pressed and e.index == stick.finger:
+			stick.finger = -1; stick.knob = Vector2.ZERO; stick.queue_redraw()
+	elif e is InputEventScreenDrag and e.index == stick.finger:
+		stick.knob = ((e.position - stick.centre) / Stick.R).limit_length(1.0); stick.queue_redraw()
+		if phone_open and stick.knob.length() > 0.4: toggle_phone()   # pushing the stick puts the phone away
 
 func set_caption(t: String, s: String) -> void:
 	title.text = t; caption.text = s
@@ -303,7 +387,7 @@ func toggle_phone() -> void:
 	set_art(mabel, "mabel_phone" if phone_open else "mabel_stand", 4.4)
 	if phone_open:
 		ping_t = state_time()
-		set_caption("Pet Tag 正在定位…", "手机地图上的小粉点就是 Noodle！宠物牌把它的位置告诉了 Mabel。按 空格 收起手机，跟着地上的粉色箭头走。")
+		set_caption("Pet Tag 正在定位…", "手机地图上的小粉点就是 Noodle！宠物牌把它的位置告诉了 Mabel。" + ctl("按 空格 收起手机，跟着地上的粉色箭头走。", "推一下摇杆就会收起手机，跟着地上的粉色箭头走。"))
 
 var clock := 0.0
 func state_time() -> float: return clock
@@ -318,6 +402,10 @@ func _physics_process(dt: float) -> void:
 	update_cards(dt)
 	update_ping()
 	update_camera(dt)
+	if touch:
+		var playing := state == SEARCH or state == RUNNING
+		stick.visible = playing; phone_btn.visible = playing
+		phone_btn.text = "收起" if phone_open else "手机"
 	phone.mabel = Vector2(mabel_pos.x, mabel_pos.z); phone.noodle = Vector2(noodle.pivot.position.x, noodle.pivot.position.z)
 
 func bob(c: Card, amount: float) -> void:
@@ -333,7 +421,7 @@ func intro(dt: float) -> void:
 		cam_target = p
 	if state_t > 6.0 and state_t < 6.1:
 		noodle.pivot.position = spots[0]; set_art(noodle, "noodle_sit_tag", 2.5); noodle.hinge.position.y = 0
-		set_caption("Noodle 不见了！", "别担心——Noodle 的项圈上挂着照着它模样定制的宠物牌。按 空格 打开手机看看它在哪里。WASD / 方向键 走动。")
+		set_caption("Noodle 不见了！", "别担心——Noodle 的项圈上挂着照着它模样定制的宠物牌。" + ctl("按 空格 打开手机看看它在哪里。WASD / 方向键 走动。", "点右下角的手机按钮看看它在哪里，按住屏幕左下方拖动就能走。"))
 		set_art(mabel, "mabel_stand", 4.4)
 	if state_t > 6.6:
 		state = SEARCH; state_t = 0.0
@@ -345,6 +433,7 @@ func move_mabel(dt: float) -> void:
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): dir.x += 1
 		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): dir.z -= 1
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): dir.z += 1
+		if stick and stick.knob.length() > 0.15: dir += Vector3(stick.knob.x, 0, stick.knob.y)
 		if auto and state_t > 2.6:
 			dir = noodle.pivot.position - mabel_pos; dir.y = 0
 			var off := Vector2((mabel_pos.x - 38) / 7.5, (mabel_pos.z + 5) / 4.6)
@@ -370,7 +459,7 @@ func walkable(p: Vector3) -> bool:
 func search(dt: float) -> void:
 	if auto and spot == 0 and ((state_t > 0.4 and state_t < 0.45) or (state_t > 2.4 and state_t < 2.45)): toggle_phone()
 	move_mabel(dt)
-	hint.text = "空格：打开 / 收起手机    WASD / 方向键：走动"
+	hint.text = ctl("空格：打开 / 收起手机    WASD / 方向键：走动", "左下拖动：走    右下按钮：手机")
 	if mabel_pos.distance_to(noodle.pivot.position) < 3.6:
 		if phone_open: toggle_phone()
 		if spot < spots.size() - 1:
